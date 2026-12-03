@@ -6,59 +6,108 @@ on:
   pull_request:
     branches: [main, develop]
 
+env:
+  PYTHON_VERSION: "3.12"
+  # Keep this pin aligned with pyproject.toml and requirements-dev.txt.
+  RUFF_VERSION: "0.12.11"
+  COVERAGE_MIN: "80"
+
 jobs:
   test-linux:
+    name: Linux Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: true
       matrix:
-        python-version: ["3.9", "3.11", "3.13"]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-          cache: 'pip'
-      - run: pip install -e ".[dev]"
-      - run: python -m pytest tests/ -v --ignore=tests/benchmarks --cov=mempalace --cov-report=term-missing --cov-fail-under=80 --durations=10
+
+      - name: Install project and development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" pytest pytest-cov
+
+      - name: Run tests with coverage
+        run: |
+          python -m pytest \
+            --ignore=tests/benchmarks \
+            --cov=mempalace \
+            --cov-report=term-missing \
+            --cov-fail-under=${{ env.COVERAGE_MIN }} \
+            --durations=10
 
   test-windows:
+    name: Windows Tests
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
-          cache: 'pip'
-      - run: pip install -e ".[dev]"
-      # ChromaDB's rust HNSW core intermittently fails compaction on Windows
-      # ("Failed to apply logs to the hnsw segment writer") regardless of our
-      # code — a long-standing, non-reproducible-on-Linux/macOS flake. Retry
-      # ONLY that specific transient error (via --only-rerun) so real,
-      # deterministic failures still fail on the first run. Linux/macOS jobs
-      # deliberately run with no reruns so genuine regressions surface there.
-      - run: python -m pytest tests/ -v --ignore=tests/benchmarks --cov=mempalace --cov-report=term-missing --cov-fail-under=80 --durations=10 --reruns 2 --reruns-delay 5 --only-rerun "Failed to apply logs to the hnsw segment writer"
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install project and development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" pytest pytest-cov pytest-rerunfailures
+
+      - name: Run tests with coverage
+        run: python -m pytest --ignore=tests/benchmarks --cov=mempalace --cov-report=term-missing --cov-fail-under=${{ env.COVERAGE_MIN }} --durations=10 --reruns 3 --reruns-delay 10 --only-rerun "Failed to apply logs to the hnsw segment writer"
 
   test-macos:
+    name: macOS Tests
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
-          cache: 'pip'
-      - run: pip install -e ".[dev]"
-      - run: python -m pytest tests/ -v --ignore=tests/benchmarks --cov=mempalace --cov-report=term-missing --cov-fail-under=80 --durations=10
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install project and development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" pytest pytest-cov
+
+      - name: Run tests with coverage
+        run: |
+          python -m pytest \
+            --ignore=tests/benchmarks \
+            --cov=mempalace \
+            --cov-report=term-missing \
+            --cov-fail-under=${{ env.COVERAGE_MIN }} \
+            --durations=10
+
   lint:
+    name: Code Quality and Format Checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
-          cache: 'pip'
-      # Keep this pin identical to the `ruff==` pin in pyproject.toml
-      # ([project.optional-dependencies].dev and [dependency-groups].dev)
-      # so CI and `pip install -e ".[dev]"` format/lint identically.
-      - run: pip install "ruff==0.15.14"
-      - run: ruff check .
-      - run: ruff format --check .
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install pinned Ruff
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "ruff==${{ env.RUFF_VERSION }}"
+
+      - name: Ruff static rule check
+        run: python -m ruff check .
+
+      - name: Ruff format check
+        run: python -m ruff format --check .

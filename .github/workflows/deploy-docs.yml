@@ -19,49 +19,52 @@ concurrency:
 
 jobs:
   build:
+    name: Build Documentation Site
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Configure GitHub Pages
         id: pages
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
 
-      - uses: oven-sh/setup-bun@v2
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version: 1.1.38
+          bun-version: "1.2.21"
 
       - name: Install dependencies
         working-directory: website
         run: bun install --frozen-lockfile
 
-      - name: Build docs
+      - name: Build documentation
         working-directory: website
         env:
-          DOCS_BASE: ${{ steps.pages.outputs.base_path }}
-          DOCS_EDIT_BRANCH: ${{ github.ref_name }}
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          EDIT_BRANCH: ${{ github.ref_name }}
           MEMPALACE_DOCS_GA_ID: ${{ vars.MEMPALACE_DOCS_GA_ID }}
-        run: bun run docs:build
+        run: bun run build
 
-      - uses: actions/upload-pages-artifact@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         with:
-          path: website/.vitepress/dist
+          path: website/dist
 
   deploy:
-    if: github.ref_name == 'develop'
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    name: Publish Documentation Site
     needs: build
+    if: ${{ needs.build.result == 'success' && github.ref_name == 'develop' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
       id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128
